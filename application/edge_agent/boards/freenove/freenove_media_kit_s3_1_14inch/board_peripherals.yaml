@@ -1,0 +1,127 @@
+version: 1.0.0
+# Peripherals Configuration for the Freenove Media Kit for ESP32-S3 (FNK0102A, 1.14")
+#
+# The kit is an ESP32-S3-WROOM-1 carrier board (Freenove "ESP32-S3-WROOM") that
+# plugs into the FNK0102A media board through two 1x20 headers (P3/P4).
+#
+# Everything outside the display differs from the 3.5" FNK0102B board only in
+# the WS2812 count, so the two board directories share the same pin map here.
+#
+# Bus allocation:
+#   I2C0  - camera SCCB only (SDA=GPIO4, SCL=GPIO5)
+#   I2S0  - MEMS microphone pair, standard (Philips) RX
+#   I2S1  - PCM5102A stereo DAC, standard (Philips) TX
+#   SPI2  - ST7789 LCD (MOSI=GPIO21, SCLK=GPIO47; the panel has no MISO line)
+#   LEDC  - LCD backlight on GPIO2
+#   SDMMC - microSD in 1-bit mode, wired on the carrier board (see board_devices.yaml)
+#
+# Pin numbers are taken from the Freenove Arduino sketches and the schematics
+# shipped in the kit repository
+# (https://github.com/Freenove/Freenove_Media_Kit_for_ESP32-S3):
+#   Schematic_diagram/SCH_for_ESP32-S3.pdf
+#   Schematic_diagram/SCH_for_Media_Board_1.14inch.pdf
+
+peripherals:
+
+  # Camera SCCB. Schematic nets I2C_SDA/I2C_SCL on the carrier board; the media
+  # board does not add any I2C device, so this bus only serves the sensor.
+  - name: i2c_master
+    type: i2c
+    role: master
+    config:
+      port: 0
+      pins:
+        sda: 4
+        scl: 5
+
+  # Two MEMS microphones share one standard-I2S bus with opposite L/R strapping.
+  # Schematic nets MIC_SCK/MIC_WS/MIC_SD. The mics are clock slaves and have no
+  # MCLK input.
+  #
+  # Only one slot is consumed here (mono). To capture the pair as stereo, set
+  # slot_mode to I2S_SLOT_MODE_STEREO and raise audio_adc's adc_max_channel to 2
+  # in board_devices.yaml.
+  - name: i2s_audio_in
+    type: i2s
+    role: master
+    format: std-in
+    config:
+      port: 0
+      sample_rate_hz: 16000
+      mclk_multiple: 256
+      data_bit_width: 16
+      slot_bit_width: I2S_SLOT_BIT_WIDTH_AUTO
+      slot_mode: I2S_SLOT_MODE_MONO
+      slot_mask: I2S_STD_SLOT_BOTH
+      ws_width: 16
+      pins:
+        mclk: -1
+        bclk: 3
+        ws: 14
+        dout: -1
+        din: 46
+
+  # PCM5102A stereo DAC feeding the on-board amplifier and the headphone jack.
+  # Schematic nets AU_DAC_BCLK/AU_DAC_LRCLK/AU_DAC_SDATA. The DAC runs off its
+  # internal PLL, so no MCLK is generated (SCK is tied off). A separate I2S
+  # controller is required because the DAC and the microphones do not share any
+  # clock line.
+  - name: i2s_audio_out
+    type: i2s
+    role: master
+    format: std-out
+    config:
+      port: 1
+      sample_rate_hz: 16000
+      mclk_multiple: 256
+      data_bit_width: 16
+      slot_bit_width: I2S_SLOT_BIT_WIDTH_AUTO
+      slot_mode: I2S_SLOT_MODE_STEREO
+      slot_mask: I2S_STD_SLOT_BOTH
+      ws_width: 16
+      pins:
+        mclk: -1
+        bclk: 42
+        ws: 41
+        dout: 1
+        din: -1
+
+  # ST7789 panel bus. Schematic nets LCD-SDA (GPIO21) and LCD-SCK (GPIO47).
+  # 64800 = 135 * 240 * 2, enough for a full RGB565 frame in one transaction.
+  - name: spi_display
+    type: spi
+    role: master
+    config:
+      spi_bus_config:
+        spi_port: SPI2_HOST
+        data0_io_num: 21
+        sclk_io_num: 47
+        max_transfer_sz: 64800
+
+  # LCD backlight (schematic net LCD-BL), active high. The initial duty is left
+  # at full so the panel is lit as soon as the bus comes up:
+  # `display.set_backlight()` drives the panel's disp_on_off command, not this
+  # LEDC duty, so a duty of 0 here would leave the screen dark.
+  - name: ledc_backlight
+    type: ledc
+    role: none
+    config:
+      gpio_num: 2
+      freq_hz: 5000
+      duty: 1023
+      duty_resolution: LEDC_TIMER_10_BIT
+      output_invert: false
+
+  # Five-way navigation switch resistor ladder on GPIO19, schematic net BTN.
+  # DISABLED BY DEFAULT: GPIO19 is ADC2_CH8, and on the ESP32-S3 ADC2 is shared
+  # with the Wi-Fi radio -- oneshot reads return ESP_ERR_TIMEOUT whenever Wi-Fi
+  # is running, which is always the case for edge_agent. See README.md.
+  # - name: adc_oneshot
+  #   type: adc
+  #   role: oneshot
+  #   config:
+  #     unit_id: ADC_UNIT_2
+  #     channel_id: 8
+  #     atten: ADC_ATTEN_DB_12
+  #     bit_width: ADC_BITWIDTH_12
+  #     clk_src: ADC_RTC_CLK_SRC_DEFAULT

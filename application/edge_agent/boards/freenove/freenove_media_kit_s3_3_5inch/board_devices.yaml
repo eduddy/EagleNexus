@@ -1,0 +1,196 @@
+version: 1.0.0
+# Devices Configuration for the Freenove Media Kit for ESP32-S3 (FNK0102B, 3.5")
+#
+# Device summary:
+#   audio_dac      - PCM5102A stereo DAC -> on-board amplifier + headphone jack
+#   audio_adc      - MEMS microphone pair on raw I2S (no codec IC)
+#   display_lcd    - 3.5" 320x480 ST7796 over SPI
+#   lcd_brightness - LCD backlight duty (LEDC on GPIO2)
+#   led_strip      - 4 chained WS2812 RGB LEDs on the media board
+#   fs_sdcard      - microSD in SDMMC 1-bit mode; mounts as the CLAW_PATH_DATA root
+#   camera         - DVP 8-bit camera module on the carrier board's ribbon socket
+
+devices:
+
+  # PCM5102A is an I2S-only DAC: no control bus, no PA enable line (the
+  # amplifier's mute pin is strapped through a 0 R link, not a GPIO). The
+  # board manager's "internal" chip therefore resolves to the dummy codec,
+  # which just owns the I2S TX path. Requires CONFIG_CODEC_DUMMY_SUPPORT=y.
+  - name: audio_dac
+    chip: internal
+    type: audio_codec
+    version: default
+    config:
+      adc_enabled: false
+      dac_enabled: true
+      dac_max_channel: 2
+      dac_channel_mask: "11"
+      dac_init_gain: 0
+      mclk_enabled: false
+    peripherals:
+      - name: i2s_audio_out
+
+  # MEMS microphones straight onto I2S RX; there is no ADC chip to configure.
+  # Set adc_max_channel/adc_channel_mask to 2/"11" together with a stereo
+  # i2s_audio_in slot_mode to capture both mics.
+  - name: audio_adc
+    chip: internal
+    type: audio_codec
+    version: default
+    config:
+      adc_enabled: true
+      dac_enabled: false
+      adc_max_channel: 1
+      adc_channel_mask: "1"
+      adc_init_gain: 0
+      mclk_enabled: false
+    peripherals:
+      - name: i2s_audio_in
+
+  # 3.5" 320x480 ST7796. The panel's CS is tied low on the media board, so the
+  # SPI bus carries the display alone and cs_gpio_num stays -1.
+  # invert_color mirrors TFT_INVERSION_ON in Freenove's TFT_eSPI setup
+  # (Libraries/TFT_eSPI_Setups.zip -> FNK0102B_3.5_320x480_ST7796.h).
+  - name: display_lcd
+    chip: st7796
+    type: display_lcd
+    sub_type: spi
+    version: default
+    dependencies:
+      espressif/esp_lcd_st7796: "*"
+    config:
+      mirror_x: false
+      mirror_y: false
+      swap_xy: false
+      invert_color: true
+      need_reset: true
+      x_max: 320
+      y_max: 480
+      io_spi_config:
+        cs_gpio_num: -1
+        dc_gpio_num: 45
+        spi_mode: 0
+        pclk_hz: 40000000
+      lcd_panel_config:
+        reset_gpio_num: 20
+        rgb_ele_order: LCD_RGB_ELEMENT_ORDER_RGB
+        data_endian: LCD_RGB_DATA_ENDIAN_BIG
+        vendor_config: NULL
+    peripherals:
+      - name: spi_display
+
+  - name: lcd_brightness
+    type: ledc_ctrl
+    version: default
+    peripherals:
+      - name: ledc_backlight
+
+  # Four chained WS2812 (D3.1..D3.4) on the media board, data in on GPIO48.
+  - name: led_strip
+    chip: ws2812
+    type: led_strip
+    sub_type: rmt
+    version: 1.0.0
+    config:
+      strip_gpio_num: 48
+      max_leds: 4
+      led_model: LED_MODEL_WS2812
+      color_component_format: LED_STRIP_COLOR_COMPONENT_FMT_GRB
+      invert_out: false
+      rmt:
+        clk_src: RMT_CLK_SRC_DEFAULT
+        resolution_hz: 10000000
+        mem_block_symbols: 0
+        with_dma: false
+
+  # microSD slot on the carrier board. Only CLK/CMD/D0 are routed, so the card
+  # runs in 1-bit mode. Schematic nets SD_HOST_CLK/SD_HOST_CMD/SD_HOST_DATA.
+  # The device name must stay "fs_sdcard": app_fs.c looks it up by that name to
+  # move the writable storage root onto the card.
+  - name: fs_sdcard
+    type: fs_fat
+    sub_type: sdmmc
+    version: default
+    config:
+      mount_point: "/sdcard"
+      vfs_config:
+        # esp_vfs_fat mounts FAT12/16/32 only. A card that fails to mount should
+        # be re-formatted with the official SD Card Formatter rather than wiped
+        # here, so format_if_mount_failed stays false.
+        format_if_mount_failed: false
+        max_files: 5
+        allocation_unit_size: 16384
+      sub_config:
+        slot: SDMMC_HOST_SLOT_1
+        frequency: SDMMC_FREQ_HIGHSPEED
+        bus_width: 1
+        slot_flags: SDMMC_SLOT_FLAG_INTERNAL_PULLUP
+        pins:
+          clk: 39
+          cmd: 38
+          d0: 40
+          cd: -1
+          wp: -1
+
+  # DVP 8-bit camera on the carrier board's ribbon socket. The pin map matches
+  # Freenove's CAMERA_MODEL_ESP32S3_EYE profile (Sketches/*/camera_pins.h) and
+  # is identical to the ESP32-S3 SparkBot wiring.
+  - name: camera
+    type: camera
+    sub_type: dvp
+    version: default
+    config:
+      dvp_config:
+        reset_io: -1
+        pwdn_io: -1
+        vsync_io: 6
+        de_io: 7
+        pclk_io: 13
+        xclk_io: 15
+        xclk_freq: 20000000
+        data_width: CAM_CTLR_DATA_WIDTH_8
+        data_io:
+          data_io_0: 11
+          data_io_1: 9
+          data_io_2: 8
+          data_io_3: 10
+          data_io_4: 12
+          data_io_5: 18
+          data_io_6: 17
+          data_io_7: 16
+          data_io_8: -1
+          data_io_9: -1
+          data_io_10: -1
+          data_io_11: -1
+          data_io_12: -1
+          data_io_13: -1
+          data_io_14: -1
+          data_io_15: -1
+    peripherals:
+      - name: i2c_master
+        frequency: 100000
+
+  # Five-way navigation switch on the ADC ladder at GPIO19. Voltage centres are
+  # the thresholds Freenove's driver_button.cpp uses; idle sits at ~2800 mV.
+  # DISABLED BY DEFAULT together with the adc_oneshot peripheral: GPIO19 is on
+  # ADC2, which the ESP32-S3 Wi-Fi radio takes over at runtime. See README.md.
+  # - name: nav_switch
+  #   type: button
+  #   sub_type: adc_multi
+  #   version: default
+  #   config:
+  #     button_num: 5
+  #     voltage_range: [0, 700, 1350, 2000, 2600]
+  #     button_labels: ["ENTER", "LEFT", "DOWN", "RIGHT", "UP"]
+  #     max_voltage: 2800
+  #     long_press_time: 2000
+  #     short_press_time: 100
+  #     events_cfg:
+  #       press_down: true
+  #       press_up: true
+  #       single_click: true
+  #       double_click: true
+  #       long_press_start: true
+  #       long_press_up: true
+  #   peripherals:
+  #     - name: adc_oneshot
