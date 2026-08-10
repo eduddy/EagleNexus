@@ -1,0 +1,97 @@
+version: 1.0.0
+# Peripherals Configuration for Freenove Media Kit for ESP32-S3 (FNK0102, 3.5inch)
+#
+# Pin assignments are taken from the vendor schematics
+# (SCH_for_ESP32-S3.pdf, SCH_for_Media_Board_3.5inch.pdf) and cross-checked
+# against the Arduino sketches shipped with the kit.
+
+peripherals:
+  # Camera SCCB bus. Schematic nets: I2C_SDA=GPIO4, I2C_SCL=GPIO5.
+  # The 10K pull-ups (R6/R7) live on the ESP32-S3 carrier board.
+  - name: i2c_master
+    type: i2c
+    role: master
+    config:
+      port: 0
+      pins:
+        sda: 4
+        scl: 5
+
+  # LCD SPI bus. Schematic nets: LCD-SDA=GPIO21, LCD-SCK=GPIO47.
+  # The panel's DB0..DB15 are strapped to GND and IM0..IM2 select serial mode,
+  # so the ST7796 is driven as a 4-wire SPI display (SDO is tied to GND, the
+  # bus is write-only).
+  - name: spi_display
+    type: spi
+    role: master
+    config:
+      spi_bus_config:
+        spi_port: SPI2_HOST
+        data0_io_num: 21
+        sclk_io_num: 47
+        max_transfer_sz: 307200  # 320 * 480 * 2 (full frame RGB565)
+
+  # LCD backlight. Schematic net: LCD-BL=GPIO2 driving Q1, which sinks LEDK.
+  # Gate high turns the backlight on, so the LEDC output is not inverted.
+  - name: ledc_backlight
+    type: ledc
+    version: default
+    config:
+      gpio_num: 2
+      speed_mode: LEDC_LOW_SPEED_MODE
+      channel: 1
+      timer_sel: 1
+      duty: 0
+      output_invert: false
+
+  # Speaker/headphone path: PCM-style audio DAC (U1) feeding the amplifier U2.
+  # Schematic nets: SPK-BCLK=GPIO42, SPK-LRCLK=GPIO41, SPK-SD=GPIO1.
+  # The DAC has no I2C control interface and derives its clock from BCLK,
+  # so no MCLK is routed.
+  - name: i2s_audio_out
+    type: i2s
+    role: master
+    format: std-out
+    config:
+      port: 0
+      sample_rate_hz: 16000
+      clk_src: I2S_CLK_SRC_DEFAULT
+      mclk_multiple: 256
+      data_bit_width: 16
+      slot_bit_width: I2S_SLOT_BIT_WIDTH_AUTO
+      slot_mode: I2S_SLOT_MODE_STEREO
+      slot_mask: I2S_STD_SLOT_BOTH
+      ws_width: 16
+      pins:
+        mclk: -1
+        bclk: 42
+        ws: 41
+        dout: 1
+        din: -1
+
+  # Stereo MEMS microphones (U3.1 left, U3.2 right) sharing one I2S bus.
+  # Schematic nets: MIC-SCK=GPIO3, MIC-WS=GPIO14, MIC-SD=GPIO46.
+  # Must use I2S1: I2S0 is already owned by the speaker path above and the
+  # two use different pins, so they cannot share a port.
+  # Captured as mono/left for the agent ASR path; switch slot_mode to
+  # I2S_SLOT_MODE_STEREO (and audio_adc's channel mask to "11") to get both.
+  - name: i2s_audio_in
+    type: i2s
+    role: master
+    format: std-in
+    config:
+      port: 1
+      sample_rate_hz: 16000
+      clk_src: I2S_CLK_SRC_DEFAULT
+      mclk_multiple: 256
+      data_bit_width: 16
+      slot_bit_width: I2S_SLOT_BIT_WIDTH_AUTO
+      slot_mode: I2S_SLOT_MODE_MONO
+      slot_mask: I2S_STD_SLOT_LEFT
+      ws_width: 16
+      pins:
+        mclk: -1
+        bclk: 3
+        ws: 14
+        din: 46
+        dout: -1

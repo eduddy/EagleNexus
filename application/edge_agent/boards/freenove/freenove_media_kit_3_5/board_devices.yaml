@@ -1,0 +1,177 @@
+version: 1.0.0
+# Devices Configuration for Freenove Media Kit for ESP32-S3 (FNK0102, 3.5inch)
+
+devices:
+  # 3.5" ST7796 panel, 320x480 native, driven over 4-wire SPI.
+  # Schematic nets: RS/DC=GPIO45, RESET=GPIO20, CS=LCD_CS.
+  #
+  # CS is not a SoC GPIO: LCD_CS is tied low through L-R3, so the panel is
+  # permanently selected and cs_gpio_num stays -1. This matches TFT_CS -1 in
+  # the vendor's TFT_eSPI setup (FNK0102B_3.5_320x480_ST7796.h).
+  #
+  # RESET on GPIO20 is shared with the battery sense divider (B-R1/B-R2/B-R3),
+  # which is why no battery ADC device is exposed on this board -- see the
+  # note in sdkconfig.defaults.board.
+  #
+  # The kit is used in landscape (the vendor camera demo requests a 480x320
+  # HVGA frame for this panel), so swap_xy/mirror_x rotate the native portrait
+  # panel. If the image comes up upside down on a given unit, flip mirror_x
+  # and mirror_y together.
+  - name: display_lcd
+    chip: st7796
+    type: display_lcd
+    sub_type: spi
+    version: default
+    dependencies:
+      espressif/esp_lcd_st7796:
+        version: "^1.4"
+        require: public
+    config:
+      mirror_x: true
+      mirror_y: false
+      swap_xy: true
+      invert_color: true      # vendor setup defines TFT_INVERSION_ON
+      x_max: 480
+      y_max: 320
+      io_spi_config:
+        cs_gpio_num: -1
+        dc_gpio_num: 45
+        spi_mode: 0
+        pclk_hz: 40000000
+      lcd_panel_config:
+        reset_gpio_num: 20
+        rgb_ele_order: LCD_RGB_ELEMENT_ORDER_RGB
+        data_endian: LCD_RGB_DATA_ENDIAN_BIG
+        bits_per_pixel: 16
+        flags:
+          reset_active_high: false
+        vendor_config: NULL
+    peripherals:
+      - name: spi_display
+
+  - name: lcd_brightness
+    type: ledc_ctrl
+    version: default
+    peripherals:
+      - name: ledc_backlight
+
+  # Audio DAC + amplifier have no control bus, so there is no codec IC to
+  # program; the I2S peripheral is driven directly.
+  - name: audio_dac
+    chip: none
+    type: audio_codec
+    version: default
+    init_skip: true
+    config:
+      adc_enabled: false
+      dac_enabled: true
+    peripherals:
+      - name: i2s_audio_out
+
+  # Bare I2S MEMS microphones, no I2C codec IC.
+  - name: audio_adc
+    chip: internal
+    type: audio_codec
+    version: default
+    config:
+      adc_enabled: true
+      dac_enabled: false
+      adc_max_channel: 1
+      adc_channel_mask: "1"
+      adc_init_gain: 0
+    peripherals:
+      - name: i2s_audio_in
+
+  # microSD socket on the ESP32-S3 carrier board, 1-bit SDMMC.
+  # Schematic nets: SD_HOST_CLK=GPIO39, SD_HOST_CMD=GPIO38, SD_HOST_DATA=GPIO40.
+  # Only DAT0 is routed (DAT1/DAT2/DAT3 are unused on the socket), so the bus
+  # is 1-bit. External 10K pull-ups (R16/R17/R18) are fitted on the carrier.
+  # When a card is present this mount point becomes the writable DATA root.
+  - name: fs_sdcard
+    type: fs_fat
+    sub_type: sdmmc
+    version: default
+    config:
+      mount_point: "/sdcard"
+      vfs_config:
+        format_if_mount_failed: false
+        max_files: 5
+        allocation_unit_size: 16384
+      sub_config:
+        slot: SDMMC_HOST_SLOT_1
+        frequency: SDMMC_FREQ_HIGHSPEED
+        bus_width: 1
+        slot_flags: SDMMC_SLOT_FLAG_INTERNAL_PULLUP
+        pins:
+          clk: 39
+          cmd: 38
+          d0: 40
+          d1: -1
+          d2: -1
+          d3: -1
+          d4: -1
+          d5: -1
+          d6: -1
+          d7: -1
+          cd: -1
+          wp: -1
+        ldo_chan_id: -1
+
+  # DVP camera on the 24-pin socket. CAM_RST is tied to the board reset line
+  # and PWDN is pulled low by R5, so neither is a SoC GPIO.
+  # The kit ships either an OV2640 or an OV3660 depending on revision; both
+  # sensor drivers are enabled with DVP auto-detect in sdkconfig.
+  - name: camera
+    type: camera
+    sub_type: dvp
+    version: default
+    config:
+      dvp_config:
+        reset_io: -1
+        pwdn_io: -1
+        vsync_io: 6
+        de_io: 7
+        pclk_io: 13
+        xclk_io: 15
+        xclk_freq: 20000000
+        data_width: CAM_CTLR_DATA_WIDTH_8
+        data_io:
+          data_io_0: 11
+          data_io_1: 9
+          data_io_2: 8
+          data_io_3: 10
+          data_io_4: 12
+          data_io_5: 18
+          data_io_6: 17
+          data_io_7: 16
+          data_io_8: -1
+          data_io_9: -1
+          data_io_10: -1
+          data_io_11: -1
+          data_io_12: -1
+          data_io_13: -1
+          data_io_14: -1
+          data_io_15: -1
+    peripherals:
+      - name: i2c_master
+        frequency: 100000
+
+  # Four chained WS2812 RGB LEDs on the media board (D3.1..D3.4).
+  # Schematic net: WS2812=GPIO48. The single WS2812 on the ESP32-S3 carrier
+  # (D1) hangs off the same net in parallel, so it mirrors the first pixel.
+  - name: led_strip
+    chip: ws2812
+    type: led_strip
+    sub_type: rmt
+    version: 1.0.0
+    init_skip: true
+    config:
+      strip_gpio_num: 48
+      max_leds: 4
+      led_model: LED_MODEL_WS2812
+      color_component_format: LED_STRIP_COLOR_COMPONENT_FMT_GRB
+      invert_out: false
+      rmt:
+        clk_src: RMT_CLK_SRC_DEFAULT
+        resolution_hz: 10000000
+        mem_block_symbols: 0

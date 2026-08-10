@@ -1,0 +1,57 @@
+# Freenove Media Kit for ESP32-S3 (FNK0102), 3.5inch media board.
+# Module: ESP32-S3-WROOM-1 N8R8 -- 8 MB flash, 8 MB octal PSRAM.
+CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ_240=y
+CONFIG_ESPTOOLPY_FLASHMODE_QIO=y
+CONFIG_ESPTOOLPY_FLASHFREQ_80M=y
+CONFIG_ESPTOOLPY_FLASHSIZE_8MB=y
+CONFIG_PARTITION_TABLE_CUSTOM=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions_8MB.csv"
+
+# Octal PSRAM @ 80 MHz. PSRAM is mandatory here: a 480x320 RGB565 frame
+# buffer is 300 KB on its own, before camera frame buffers.
+CONFIG_SPIRAM=y
+CONFIG_SPIRAM_MODE_OCT=y
+CONFIG_SPIRAM_SPEED_80M=y
+CONFIG_SPIRAM_TRY_ALLOCATE_WIFI_LWIP=y
+
+# Console over the CH343 USB-UART bridge (the "USB UART" Type-C port).
+#
+# The ESP32-S3's native USB pins are GPIO19/GPIO20, and the media board
+# reuses both -- GPIO19 for the five-way navigation switch and GPIO20 for
+# the LCD reset / battery sense net. So USB-Serial-JTAG is NOT usable while
+# the media board is attached, and the console must stay on UART0.
+CONFIG_ESP_CONSOLE_UART_DEFAULT=y
+CONFIG_ESP_CONSOLE_SECONDARY_NONE=y
+
+# Display: ST7796 over SPI. The panel driver is not part of ESP-IDF and is
+# pulled from the component registry by the display_lcd device entry; the
+# board's setup_device.c supplies lcd_panel_factory_entry_t for it.
+CONFIG_APP_CLAW_LUA_MODULE_LCD=y
+
+# Camera: DVP 8-bit, 20 MHz XCLK. The kit ships either an OV2640 or an
+# OV3660 depending on revision (the vendor sketches branch on the sensor PID
+# at runtime), so both drivers are built with DVP auto-detect.
+CONFIG_ESP_BOARD_DEV_CAMERA_SUPPORT=y
+CONFIG_ESP_VIDEO_ENABLE_DVP_VIDEO_DEVICE=y
+CONFIG_CAMERA_OV2640=y
+CONFIG_CAMERA_OV2640_AUTO_DETECT_DVP_INTERFACE_SENSOR=y
+CONFIG_CAMERA_OV2640_DVP_JPEG_640X480_25FPS=y
+CONFIG_CAMERA_OV2640_DVP_DEFAULT_FMT_JPEG_640X480_25FPS=y
+CONFIG_CAMERA_OV3660=y
+CONFIG_CAMERA_OV3660_AUTO_DETECT_DVP_INTERFACE_SENSOR=y
+CONFIG_CAMERA_OV3660_DVP_YUV422_YUYV_640X480_10FPS=y
+CONFIG_APP_CLAW_LUA_MODULE_CAMERA=y
+
+# Audio: stereo MEMS mics on I2S1 in, DAC + amplifier on I2S0 out.
+# Neither side has a control bus, so the dummy/internal codec shims are used.
+CONFIG_ESP_BOARD_PERIPH_I2S_SUPPORT=y
+CONFIG_CODEC_DUMMY_SUPPORT=y
+CONFIG_CODEC_DATA_ADC_SUPPORT=y
+CONFIG_APP_CLAW_LUA_MODULE_AUDIO=y
+
+# Not exposed as devices, for reference when extending this board:
+#   GPIO0  - Btn0 tact switch (also the boot strap)
+#   GPIO19 - five-way navigation switch, read as an ADC resistor ladder
+#   GPIO20 - battery sense divider, shared with the LCD reset line above.
+#            Driving it as the panel reset makes a battery reading on the
+#            same pin meaningless, so only one of the two can be used.

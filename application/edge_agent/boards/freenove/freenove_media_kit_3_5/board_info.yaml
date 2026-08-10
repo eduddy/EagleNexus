@@ -1,0 +1,5 @@
+board: freenove_media_kit_3_5
+chip: esp32s3
+version: 1.0.0
+description: "Freenove Media Kit for ESP32-S3 (FNK0102, 3.5inch ST7796 media board)"
+manufacturer: "Freenove"
