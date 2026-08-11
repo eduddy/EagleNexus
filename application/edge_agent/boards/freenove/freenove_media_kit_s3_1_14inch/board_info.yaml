@@ -1,0 +1,5 @@
+board: freenove_media_kit_s3_1_14inch
+chip: esp32s3
+version: 1.0.0
+description: "Freenove Media Kit for ESP32-S3, FNK0102A (1.14\" 135x240 ST7789, DVP camera, I2S mic pair, PCM5102A DAC, microSD, WS2812)"
+manufacturer: "Freenove"

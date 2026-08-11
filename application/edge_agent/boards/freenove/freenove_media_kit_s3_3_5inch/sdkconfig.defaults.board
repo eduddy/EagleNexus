@@ -1,0 +1,51 @@
+# Freenove Media Kit for ESP32-S3 (FNK0102B, 3.5")
+# Carrier module: ESP32-S3-WROOM-1 N16R8 (16 MB flash, 8 MB octal PSRAM).
+CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ_240=y
+
+# 16 MB QIO flash @ 80 MHz. partitions_16MB.csv is picked up automatically by
+# tools/cmake/flash_partition_defaults.cmake from the flash size selected here.
+CONFIG_ESPTOOLPY_FLASHMODE_QIO=y
+CONFIG_ESPTOOLPY_FLASHFREQ_80M=y
+CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y
+
+# 8 MB octal PSRAM @ 80 MHz. The R8 module wires PSRAM to the chip's OPI
+# peripheral, so it costs no GPIO and does not clash with the media board.
+# PSRAM is mandatory: esp_video keeps camera frame buffers there, and the LVGL
+# draw buffers for a 320x480 panel do not fit in internal SRAM alongside
+# Wi-Fi/LwIP and the claw task tree.
+CONFIG_SPIRAM=y
+CONFIG_SPIRAM_MODE_OCT=y
+CONFIG_SPIRAM_SPEED_80M=y
+CONFIG_SPIRAM_TRY_ALLOCATE_WIFI_LWIP=y
+
+# Console on UART0 (GPIO43/44) through the carrier board's CH343 USB-serial
+# bridge. USB Serial/JTAG is NOT available on this kit: its dedicated GPIO19/20
+# are consumed by the media board (navigation switch ladder and LCD reset).
+CONFIG_ESP_CONSOLE_UART_DEFAULT=y
+CONFIG_ESP_CONSOLE_UART_NUM=0
+CONFIG_ESP_CONSOLE_SECONDARY_NONE=y
+
+# Audio: PCM5102A DAC and the MEMS microphone pair both sit directly on I2S
+# with no control bus, so the codec layer uses the dummy driver.
+CONFIG_CODEC_DUMMY_SUPPORT=y
+CONFIG_ESP_BOARD_PERIPH_I2S_SUPPORT=y
+
+# Camera: DVP 8-bit. Freenove ships this kit with different sensor modules over
+# time; the two JPEG-capable ones its own sketches recognise are enabled with
+# auto-detect so one firmware image covers both.
+# GC0308 and GC2145 modules also exist but have no JPEG DVP format in
+# esp_cam_sensor - see README.md before enabling them.
+CONFIG_ESP_BOARD_DEV_CAMERA_SUPPORT=y
+CONFIG_ESP_VIDEO_ENABLE_DVP_VIDEO_DEVICE=y
+CONFIG_CAMERA_OV2640=y
+CONFIG_CAMERA_OV2640_AUTO_DETECT_DVP_INTERFACE_SENSOR=y
+CONFIG_CAMERA_OV2640_DVP_JPEG_640X480_25FPS=y
+CONFIG_CAMERA_OV2640_DVP_DEFAULT_FMT_JPEG_640X480_25FPS=y
+CONFIG_CAMERA_OV3660=y
+CONFIG_CAMERA_OV3660_AUTO_DETECT_DVP_INTERFACE_SENSOR=y
+CONFIG_CAMERA_OV3660_DVP_JPEG_640X480_25FPS=y
+CONFIG_CAMERA_OV3660_DVP_DEFAULT_FMT_JPEG_640X480_25FPS=y
+
+# The audio, camera, LED strip and display Lua modules follow the board device
+# list automatically; the LCD module defaults to off and has to be asked for.
+CONFIG_APP_CLAW_LUA_MODULE_LCD=y
